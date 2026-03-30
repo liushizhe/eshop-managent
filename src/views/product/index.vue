@@ -1,6 +1,15 @@
 <template>
   <PageContainer title="商品管理" description="支持按条件检索、分页查看、新增编辑与上下架操作">
     <template #extra>
+      <a-popconfirm
+        title="确认批量删除选中的商品？"
+        :disabled="selectedRowKeys.length === 0"
+        @confirm="handleBatchDelete"
+      >
+        <a-button danger :disabled="selectedRowKeys.length === 0">
+          批量删除
+        </a-button>
+      </a-popconfirm>
       <a-button type="primary" @click="openCreateModal">新增商品</a-button>
     </template>
 
@@ -43,6 +52,7 @@
         :data-source="tableData"
         :loading="loading"
         :pagination="false"
+        :row-selection="rowSelection"
         :scroll="{ x: 980 }"
       >
         <template #bodyCell="{ column, record }">
@@ -76,6 +86,9 @@
                   {{ record.status === 'on_sale' ? '下架' : '上架' }}
                 </a-button>
               </a-popconfirm>
+              <a-popconfirm title="确认删除该商品？" @confirm="handleDelete(record.id)">
+                <a-button type="link" danger>删除</a-button>
+              </a-popconfirm>
             </a-space>
           </template>
         </template>
@@ -103,11 +116,12 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import PageContainer from '@/components/PageContainer.vue'
 import ProductFormModal from './components/ProductFormModal.vue'
 import {
+  deleteProductApi,
   fetchProductCategories,
   fetchProductList,
   saveProductApi,
@@ -122,6 +136,7 @@ const total = ref(0)
 const modalOpen = ref(false)
 const currentProduct = ref<ProductItem | null>(null)
 const categoryOptions = ref<SelectOption[]>([])
+const selectedRowKeys = ref<number[]>([])
 
 const query = reactive<ProductQuery>({
   keyword: '',
@@ -146,8 +161,15 @@ const columns = [
   { title: '销量', dataIndex: 'sales', key: 'sales' },
   { title: '状态', key: 'status' },
   { title: '更新时间', dataIndex: 'updatedAt', key: 'updatedAt' },
-  { title: '操作', key: 'action', fixed: 'right', width: 150 }
+  { title: '操作', key: 'action', fixed: 'right', width: 210 }
 ]
+
+const rowSelection = computed(() => ({
+  selectedRowKeys: selectedRowKeys.value,
+  onChange: (keys: Array<string | number>) => {
+    selectedRowKeys.value = keys.map((key) => Number(key))
+  }
+}))
 
 async function loadProducts() {
   loading.value = true
@@ -155,6 +177,9 @@ async function loadProducts() {
     const result = await fetchProductList(query, pagination)
     tableData.value = result.list
     total.value = result.total
+    selectedRowKeys.value = selectedRowKeys.value.filter((key) =>
+      tableData.value.some((item) => item.id === key)
+    )
   } finally {
     loading.value = false
   }
@@ -192,6 +217,33 @@ async function handleSubmit(payload: ProductFormState) {
 async function handleToggleStatus(record: ProductItem) {
   await toggleProductStatusApi(record.id, record.status === 'on_sale' ? 'off_sale' : 'on_sale')
   message.success('商品状态已更新')
+  loadProducts()
+}
+
+async function handleDelete(id: number) {
+  await deleteProductApi(id)
+  if (tableData.value.length === 1 && pagination.current > 1) {
+    pagination.current -= 1
+  }
+  selectedRowKeys.value = selectedRowKeys.value.filter((key) => key !== id)
+  message.success('商品已删除')
+  loadProducts()
+}
+
+async function handleBatchDelete() {
+  if (selectedRowKeys.value.length === 0) {
+    return
+  }
+
+  const deleteCount = selectedRowKeys.value.length
+  await Promise.all(selectedRowKeys.value.map((id) => deleteProductApi(id)))
+
+  if (deleteCount >= tableData.value.length && pagination.current > 1) {
+    pagination.current -= 1
+  }
+
+  selectedRowKeys.value = []
+  message.success(`已批量删除 ${deleteCount} 个商品`)
   loadProducts()
 }
 

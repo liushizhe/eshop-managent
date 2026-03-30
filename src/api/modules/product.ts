@@ -117,3 +117,9 @@ export async function toggleProductStatusApi(id: number, status: ProductStatus) 
     }
   })
 }
+
+export async function deleteProductApi(id: number) {
+  return request<{ success: boolean }>(`/products/${id}`, {
+    method: 'DELETE'
+  })
+}

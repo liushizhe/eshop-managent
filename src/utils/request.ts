@@ -12,6 +12,7 @@ interface ApiResponse<T> {
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
 const TOKEN_KEY = 'eshop_admin_token'
 const USER_KEY = 'eshop_admin_user'
+let isRedirectingToLogin = false
 
 function buildUrl(url: string, query?: RequestConfig['query']) {
   const search = new URLSearchParams()
@@ -35,6 +36,25 @@ function normalizeBody(body: RequestConfig['body']) {
   return JSON.stringify(body)
 }
 
+function redirectToLogin() {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(USER_KEY)
+
+  if (isRedirectingToLogin || typeof window === 'undefined') {
+    return
+  }
+
+  const currentPath = `${window.location.pathname}${window.location.search}`
+  const loginPath = `/login?redirect=${encodeURIComponent(currentPath)}`
+
+  if (window.location.pathname === '/login') {
+    return
+  }
+
+  isRedirectingToLogin = true
+  window.location.assign(loginPath)
+}
+
 export async function request<T>(url: string, config: RequestConfig = {}): Promise<T> {
   const token = localStorage.getItem(TOKEN_KEY)
   const response = await fetch(buildUrl(url, config.query), {
@@ -52,8 +72,7 @@ export async function request<T>(url: string, config: RequestConfig = {}): Promi
 
   if (!response.ok || payload.code !== 0) {
     if (response.status === 401 || payload.code === 401) {
-      localStorage.removeItem(TOKEN_KEY)
-      localStorage.removeItem(USER_KEY)
+      redirectToLogin()
     }
 
     throw new Error(payload.message || `Request failed with status ${response.status}`)
